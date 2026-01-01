@@ -3,20 +3,34 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/user_management_provider.dart';
 import '../providers/auth_provider.dart';
 import '../models/user_model.dart';
+import '../config/api_config.dart';
 
 class UserManagementScreen extends ConsumerStatefulWidget {
   const UserManagementScreen({super.key});
 
   @override
-  ConsumerState<UserManagementScreen> createState() => _UserManagementScreenState();
+  ConsumerState<UserManagementScreen> createState() =>
+      _UserManagementScreenState();
 }
 
 class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
   String _searchQuery = '';
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (ApiConfig.useApiBackend) {
+        ref.read(apiUsersProvider.notifier).refresh();
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final usersAsync = ref.watch(allUsersProvider);
+    final usersAsync = ApiConfig.useApiBackend
+        ? ref.watch(apiUsersProvider)
+        : ref.watch(allUsersProvider);
     final currentUser = ref.watch(currentUserProvider);
 
     return Scaffold(
@@ -49,8 +63,8 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
           // Filter users based on search
           final filteredUsers = users.where((user) {
             return user.name.toLowerCase().contains(_searchQuery) ||
-                   user.email.toLowerCase().contains(_searchQuery) ||
-                   user.role.toLowerCase().contains(_searchQuery);
+                user.email.toLowerCase().contains(_searchQuery) ||
+                user.role.toLowerCase().contains(_searchQuery);
           }).toList();
 
           if (filteredUsers.isEmpty) {
@@ -61,7 +75,9 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                   Icon(Icons.people_outline, size: 64, color: Colors.grey[400]),
                   const SizedBox(height: 16),
                   Text(
-                    _searchQuery.isEmpty ? 'Belum ada user' : 'User tidak ditemukan',
+                    _searchQuery.isEmpty
+                        ? 'Belum ada user'
+                        : 'User tidak ditemukan',
                     style: TextStyle(color: Colors.grey[600]),
                   ),
                 ],
@@ -75,7 +91,7 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
             itemBuilder: (context, index) {
               final user = filteredUsers[index];
               final isCurrentUser = user.uid == currentUser?.uid;
-              
+
               Color roleColor;
               IconData roleIcon;
               switch (user.role) {
@@ -109,7 +125,8 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                       ),
                       if (isCurrentUser)
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(
                             color: Colors.green,
                             borderRadius: BorderRadius.circular(12),
@@ -127,7 +144,8 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                       Text(user.email),
                       const SizedBox(height: 4),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
                         decoration: BoxDecoration(
                           color: roleColor,
                           borderRadius: BorderRadius.circular(12),
@@ -161,9 +179,11 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                               value: 'delete',
                               child: Row(
                                 children: [
-                                  Icon(Icons.delete, size: 20, color: Colors.red),
+                                  Icon(Icons.delete,
+                                      size: 20, color: Colors.red),
                                   SizedBox(width: 8),
-                                  Text('Hapus', style: TextStyle(color: Colors.red)),
+                                  Text('Hapus',
+                                      style: TextStyle(color: Colors.red)),
                                 ],
                               ),
                             ),
@@ -243,7 +263,8 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                   ),
                   items: const [
                     DropdownMenuItem(value: 'user', child: Text('User')),
-                    DropdownMenuItem(value: 'supervisor', child: Text('Supervisor')),
+                    DropdownMenuItem(
+                        value: 'supervisor', child: Text('Supervisor')),
                     DropdownMenuItem(value: 'admin', child: Text('Admin')),
                   ],
                   onChanged: (value) {
@@ -279,13 +300,22 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                       setState(() => isLoading = true);
 
                       try {
-                        final authService = ref.read(authServiceProvider);
-                        await authService.createUserByAdmin(
-                          email: emailController.text.trim(),
-                          password: passwordController.text,
-                          name: nameController.text.trim(),
-                          role: selectedRole,
-                        );
+                        if (ApiConfig.useApiBackend) {
+                          await ref.read(apiUsersProvider.notifier).createUser(
+                                name: nameController.text.trim(),
+                                email: emailController.text.trim(),
+                                password: passwordController.text,
+                                role: selectedRole,
+                              );
+                        } else {
+                          final authService = ref.read(authServiceProvider);
+                          await authService.createUserByAdmin(
+                            email: emailController.text.trim(),
+                            password: passwordController.text,
+                            name: nameController.text.trim(),
+                            role: selectedRole,
+                          );
+                        }
 
                         if (mounted) {
                           Navigator.pop(context);
@@ -300,7 +330,8 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text(e.toString().replaceAll('Exception: ', '')),
+                              content: Text(
+                                  e.toString().replaceAll('Exception: ', '')),
                               backgroundColor: Colors.red,
                             ),
                           );
@@ -358,9 +389,15 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
             ElevatedButton(
               onPressed: () async {
                 try {
-                  final authService = ref.read(authServiceProvider);
-                  await authService.updateUserRole(user.uid, selectedRole);
-                  
+                  if (ApiConfig.useApiBackend) {
+                    await ref
+                        .read(apiUsersProvider.notifier)
+                        .updateUserRole(user.uid, selectedRole);
+                  } else {
+                    final authService = ref.read(authServiceProvider);
+                    await authService.updateUserRole(user.uid, selectedRole);
+                  }
+
                   if (mounted) {
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -374,7 +411,8 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text(e.toString().replaceAll('Exception: ', '')),
+                        content:
+                            Text(e.toString().replaceAll('Exception: ', '')),
                         backgroundColor: Colors.red,
                       ),
                     );
@@ -404,9 +442,15 @@ class _UserManagementScreenState extends ConsumerState<UserManagementScreen> {
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () async {
               try {
-                final authService = ref.read(authServiceProvider);
-                await authService.deleteUser(user.uid);
-                
+                if (ApiConfig.useApiBackend) {
+                  await ref
+                      .read(apiUsersProvider.notifier)
+                      .deleteUser(user.uid);
+                } else {
+                  final authService = ref.read(authServiceProvider);
+                  await authService.deleteUser(user.uid);
+                }
+
                 if (mounted) {
                   Navigator.pop(context);
                   ScaffoldMessenger.of(context).showSnackBar(

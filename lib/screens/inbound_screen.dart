@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../config/api_config.dart';
 import '../providers/auth_provider.dart';
 import '../providers/item_provider.dart';
 import '../providers/stock_provider.dart';
+import '../providers/warehouse_provider.dart';
 import '../models/item_model.dart';
 import 'barcode_scanner_screen.dart';
 
@@ -103,7 +105,13 @@ class _InboundScreenState extends ConsumerState<InboundScreen> {
     );
   }
 
+  // Add new state variable
+  int? _selectedWarehouseId;
+
+  // ... imports and other code ...
+
   Future<void> _processInbound() async {
+    // Validation
     if (_selectedItem == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select or scan an item first')),
@@ -119,6 +127,45 @@ class _InboundScreenState extends ConsumerState<InboundScreen> {
       return;
     }
 
+    // API Mode Logic
+    if (ApiConfig.useApiBackend) {
+      if (_selectedWarehouseId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please select a warehouse')),
+        );
+        return;
+      }
+
+      try {
+        await ref.read(apiStocksControllerProvider.notifier).recordInbound(
+              productId: int.parse(
+                  _selectedItem!.id), // Ensure this maps to int ID for API
+              warehouseId: _selectedWarehouseId!,
+              quantity: qty,
+              reason: 'Inbound via App',
+            );
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Stock updated successfully'),
+              backgroundColor: Colors.green,
+            ),
+          );
+          _qtyController.clear();
+          setState(() => _selectedItem = null);
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Error: $e')),
+          );
+        }
+      }
+      return;
+    }
+
+    // Legacy Firebase Logic
     final locationId = _locationController.text.trim();
     if (locationId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -137,7 +184,10 @@ class _InboundScreenState extends ConsumerState<InboundScreen> {
 
     try {
       final stockService = ref.read(stockServiceProvider);
-      await stockService.inbound(_selectedItem!.id, qty, locationId, user.uid);
+      // NOTE: In Firebase mode, ItemModel ID is String. API is int.
+      // Ensure compatibility. Legacy code uses String IDs.
+      await stockService.inbound(
+          _selectedItem!.id.toString(), qty, locationId, user.uid);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -164,6 +214,8 @@ class _InboundScreenState extends ConsumerState<InboundScreen> {
   @override
   Widget build(BuildContext context) {
     final itemsAsync = ref.watch(itemsStreamProvider);
+    final warehousesAsync =
+        ref.watch(apiWarehousesProvider); // Watch warehouses for API mode
 
     return Scaffold(
       appBar: AppBar(
@@ -178,131 +230,158 @@ class _InboundScreenState extends ConsumerState<InboundScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-            Card(
-              elevation: 2,
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      const Color(0xFF10B981).withValues(alpha: 0.1),
-                      Colors.white,
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
+                Card(
+                  elevation: 2,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          const Color(0xFF10B981).withValues(alpha: 0.1),
+                          Colors.white,
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF10B981),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(Icons.add_box_rounded, size: 32, color: Colors.white),
-                        ),
-                        const SizedBox(width: 16),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        Row(
                           children: [
-                            const Text(
-                              'Tambah Stok',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF10B981),
+                                borderRadius: BorderRadius.circular(12),
                               ),
+                              child: const Icon(Icons.add_box_rounded,
+                                  size: 32, color: Colors.white),
                             ),
-                            Text(
-                              'Pilih item dengan scan atau list',
-                              style: TextStyle(
-                                color: Colors.grey[600],
-                                fontSize: 13,
-                              ),
+                            const SizedBox(width: 16),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Tambah Stok',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  'Pilih item dengan scan atau list',
+                                  style: TextStyle(
+                                    color: Colors.grey[600],
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
+                        const SizedBox(height: 20),
+                        ElevatedButton.icon(
+                          onPressed: _isScanning ? null : _scanBarcode,
+                          icon: const Icon(Icons.qr_code_scanner),
+                          label: const Text('Scan Item'),
+                        ),
+                        const SizedBox(height: 12),
+                        itemsAsync.when(
+                          data: (items) => ElevatedButton.icon(
+                            onPressed: () => _selectItemFromList(items),
+                            icon: const Icon(Icons.list),
+                            label: const Text('Pick from list'),
+                          ),
+                          loading: () => const SizedBox.shrink(),
+                          error: (_, __) => const SizedBox.shrink(),
+                        ),
+                        const SizedBox(height: 16),
+                        if (_selectedItem != null)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              _selectedItem!.name,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            subtitle: Text(
+                              'SKU: ${_selectedItem!.sku}${_selectedItem!.barcode != null ? '\nBarcode: ${_selectedItem!.barcode}' : ''}',
+                            ),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.close),
+                              onPressed: () =>
+                                  setState(() => _selectedItem = null),
+                            ),
+                          )
+                        else
+                          const Text(
+                            'Select an item via scan or list.',
+                            style: TextStyle(color: Colors.grey),
+                          ),
                       ],
                     ),
-                    const SizedBox(height: 20),
-                    ElevatedButton.icon(
-                      onPressed: _isScanning ? null : _scanBarcode,
-                      icon: const Icon(Icons.qr_code_scanner),
-                      label: const Text('Scan Item'),
-                    ),
-                    const SizedBox(height: 12),
-                    itemsAsync.when(
-                      data: (items) => ElevatedButton.icon(
-                        onPressed: () => _selectItemFromList(items),
-                        icon: const Icon(Icons.list),
-                        label: const Text('Pick from list'),
-                      ),
-                      loading: () => const SizedBox.shrink(),
-                      error: (_, __) => const SizedBox.shrink(),
-                    ),
-                    const SizedBox(height: 16),
-                    if (_selectedItem != null)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          _selectedItem!.name,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        subtitle: Text(
-                          'SKU: ${_selectedItem!.sku}${_selectedItem!.barcode != null ? '\nBarcode: ${_selectedItem!.barcode}' : ''}',
-                        ),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.close),
-                          onPressed: () => setState(() => _selectedItem = null),
-                        ),
-                      )
-                    else
-                      const Text(
-                        'Select an item via scan or list.',
-                        style: TextStyle(color: Colors.grey),
-                      ),
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: 24),
+
+                // Warehouse Dropdown OR Location Text Field based on Config
+                if (ApiConfig.useApiBackend)
+                  warehousesAsync.when(
+                    data: (warehouses) => DropdownButtonFormField<int>(
+                      decoration: const InputDecoration(
+                        labelText: 'Select Warehouse',
+                        prefixIcon: Icon(Icons.warehouse),
+                        border: OutlineInputBorder(),
+                      ),
+                      value: _selectedWarehouseId,
+                      items: warehouses
+                          .map((w) => DropdownMenuItem(
+                                value: w.id,
+                                child: Text(w.name),
+                              ))
+                          .toList(),
+                      onChanged: (val) =>
+                          setState(() => _selectedWarehouseId = val),
+                    ),
+                    loading: () =>
+                        const Center(child: CircularProgressIndicator()),
+                    error: (e, _) => Text('Error loading warehouses: $e'),
+                  )
+                else
+                  TextField(
+                    controller: _locationController,
+                    decoration: const InputDecoration(
+                      labelText: 'Location ID',
+                      prefixIcon: Icon(Icons.location_on),
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _qtyController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Quantity',
+                    prefixIcon: Icon(Icons.numbers),
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  onPressed: _processInbound,
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    backgroundColor: Colors.green,
+                  ),
+                  child: const Text('Process Inbound'),
+                ),
+              ],
             ),
-            const SizedBox(height: 24),
-            TextField(
-              controller: _locationController,
-              decoration: const InputDecoration(
-                labelText: 'Location ID',
-                prefixIcon: Icon(Icons.location_on),
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _qtyController,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Quantity',
-                prefixIcon: Icon(Icons.numbers),
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton(
-              onPressed: _processInbound,
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                backgroundColor: Colors.green,
-              ),
-              child: const Text('Process Inbound'),
-            ),
-          ], // Closing children array for Column
-        ), // Closing Column
-      ), // Closing SingleChildScrollView
-    ), // Closing ConstrainedBox
-  ), // Closing Center (body)
-); // Closing Scaffold
+          ),
+        ),
+      ),
+    );
   }
 }
-

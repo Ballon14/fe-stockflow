@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'item_model.dart';
 
 /// Filter model for items
 class ItemFilter {
   final String? searchQuery;
   final DateTimeRange? dateRange;
   final StockLevelFilter? stockLevel;
+  final List<String>? suppliers;
+  final List<String>? warehouses;
   final List<String>? categories;
   final double? minStock;
   final double? maxStock;
@@ -16,6 +19,8 @@ class ItemFilter {
     this.dateRange,
     this.stockLevel,
     this.categories,
+    this.suppliers,
+    this.warehouses,
     this.minStock,
     this.maxStock,
     this.sortBy,
@@ -27,6 +32,8 @@ class ItemFilter {
     DateTimeRange? dateRange,
     StockLevelFilter? stockLevel,
     List<String>? categories,
+    List<String>? suppliers,
+    List<String>? warehouses,
     double? minStock,
     double? maxStock,
     String? sortBy,
@@ -37,11 +44,62 @@ class ItemFilter {
       dateRange: dateRange ?? this.dateRange,
       stockLevel: stockLevel ?? this.stockLevel,
       categories: categories ?? this.categories,
+      suppliers: suppliers ?? this.suppliers,
+      warehouses: warehouses ?? this.warehouses,
       minStock: minStock ?? this.minStock,
       maxStock: maxStock ?? this.maxStock,
       sortBy: sortBy ?? this.sortBy,
       sortAscending: sortAscending ?? this.sortAscending,
     );
+  }
+
+  /// Apply filter to list of items (Client-side)
+  List<ItemModel> apply(List<ItemModel> items) {
+    return items.where((item) {
+      // 1. Search Query
+      if (searchQuery != null && searchQuery!.isNotEmpty) {
+        final query = searchQuery!.toLowerCase();
+        if (!item.name.toLowerCase().contains(query) &&
+            !item.sku.toLowerCase().contains(query)) {
+          return false;
+        }
+      }
+
+      // 2. Date Range
+      if (dateRange != null) {
+        if (item.createdAt.isBefore(dateRange!.start) ||
+            item.createdAt.isAfter(dateRange!.end)) {
+          return false;
+        }
+      }
+
+      // 3. Stock Level
+      if (stockLevel != null && stockLevel != StockLevelFilter.all) {
+        // Requires currentStock in ItemModel
+        switch (stockLevel!) {
+          case StockLevelFilter.inStock:
+            if (item.currentStock <= 0) return false;
+            break;
+          case StockLevelFilter.lowStock:
+            if (item.currentStock > item.reorderLevel) return false;
+            break;
+          case StockLevelFilter.outOfStock:
+            if (item.currentStock > 0) return false;
+            break;
+          default:
+            break;
+        }
+      }
+
+      // 4. Stock Range
+      if (minStock != null && item.currentStock < minStock!) return false;
+      if (maxStock != null && item.currentStock > maxStock!) return false;
+
+      // Note: Category/Supplier filtering not supported in legacy client-side model strictly unless we add fields to ItemModel
+      // For now, ignoring Category/Supplier in client-side legacy filter implementation
+
+      return true;
+    }).toList();
   }
 
   /// Check if any filter is active
@@ -66,6 +124,8 @@ class ItemFilter {
       'dateRangeEnd': dateRange?.end.toIso8601String(),
       'stockLevel': stockLevel?.name,
       'categories': categories,
+      'suppliers': suppliers,
+      'warehouses': warehouses,
       'minStock': minStock,
       'maxStock': maxStock,
       'sortBy': sortBy,
@@ -89,6 +149,11 @@ class ItemFilter {
           : null,
       categories: map['categories'] != null
           ? List<String>.from(map['categories'])
+          : null,
+      suppliers:
+          map['suppliers'] != null ? List<String>.from(map['suppliers']) : null,
+      warehouses: map['warehouses'] != null
+          ? List<String>.from(map['warehouses'])
           : null,
       minStock: map['minStock']?.toDouble(),
       maxStock: map['maxStock']?.toDouble(),

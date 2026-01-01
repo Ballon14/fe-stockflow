@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../config/api_config.dart';
 import '../providers/auth_provider.dart';
 import '../providers/item_provider.dart';
 import '../providers/stock_provider.dart';
+import '../providers/warehouse_provider.dart';
 import '../models/item_model.dart';
 import 'barcode_scanner_screen.dart';
 
@@ -17,6 +19,7 @@ class _OutboundScreenState extends ConsumerState<OutboundScreen> {
   final _qtyController = TextEditingController();
   final _locationController = TextEditingController();
   ItemModel? _selectedItem;
+  int? _selectedWarehouseId;
   bool _isScanning = false;
 
   @override
@@ -120,6 +123,42 @@ class _OutboundScreenState extends ConsumerState<OutboundScreen> {
       return;
     }
 
+    if (ApiConfig.useApiBackend) {
+      if (_selectedWarehouseId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please select a warehouse')),
+        );
+        return;
+      }
+
+      try {
+        await ref.read(apiStocksControllerProvider.notifier).recordOutbound(
+              productId: int.parse(_selectedItem!.id),
+              warehouseId: _selectedWarehouseId!,
+              quantity: qty,
+              reason: 'Outbound via App',
+            );
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Outbound processed successfully'),
+              backgroundColor: Colors.orange,
+            ),
+          );
+          _qtyController.clear();
+          setState(() => _selectedItem = null);
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Error: $e')),
+          );
+        }
+      }
+      return;
+    }
+
     final locationId = _locationController.text.trim();
     if (locationId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -165,6 +204,7 @@ class _OutboundScreenState extends ConsumerState<OutboundScreen> {
   @override
   Widget build(BuildContext context) {
     final itemsAsync = ref.watch(itemsStreamProvider);
+    final warehousesAsync = ref.watch(apiWarehousesProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -275,14 +315,40 @@ class _OutboundScreenState extends ConsumerState<OutboundScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                TextField(
-                  controller: _locationController,
-                  decoration: const InputDecoration(
-                    labelText: 'Location ID',
-                    prefixIcon: Icon(Icons.location_on),
-                    border: OutlineInputBorder(),
+
+                // Warehouse Dropdown OR Location Text Field based on Config
+                if (ApiConfig.useApiBackend)
+                  warehousesAsync.when(
+                    data: (warehouses) => DropdownButtonFormField<int>(
+                      decoration: const InputDecoration(
+                        labelText: 'Select Warehouse',
+                        prefixIcon: Icon(Icons.warehouse),
+                        border: OutlineInputBorder(),
+                      ),
+                      value: _selectedWarehouseId,
+                      items: warehouses
+                          .map((w) => DropdownMenuItem(
+                                value: w.id,
+                                child: Text(w.name),
+                              ))
+                          .toList(),
+                      onChanged: (val) =>
+                          setState(() => _selectedWarehouseId = val),
+                    ),
+                    loading: () =>
+                        const Center(child: CircularProgressIndicator()),
+                    error: (e, _) => Text('Error loading warehouses: $e'),
+                  )
+                else
+                  TextField(
+                    controller: _locationController,
+                    decoration: const InputDecoration(
+                      labelText: 'Location ID',
+                      prefixIcon: Icon(Icons.location_on),
+                      border: OutlineInputBorder(),
+                    ),
                   ),
-                ),
+
                 const SizedBox(height: 16),
                 TextField(
                   controller: _qtyController,

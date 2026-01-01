@@ -65,6 +65,18 @@ class FilterNotifier extends StateNotifier<ItemFilter> {
     _saveFilter();
   }
 
+  /// Set suppliers
+  void setSuppliers(List<String>? suppliers) {
+    state = state.copyWith(suppliers: suppliers);
+    _saveFilter();
+  }
+
+  /// Set warehouses
+  void setWarehouses(List<String>? warehouses) {
+    state = state.copyWith(warehouses: warehouses);
+    _saveFilter();
+  }
+
   /// Set sorting
   void setSorting(String? sortBy, bool ascending) {
     state = state.copyWith(sortBy: sortBy, sortAscending: ascending);

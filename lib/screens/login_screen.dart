@@ -80,11 +80,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
     try {
       AppLogger.auth('Login attempt started...');
-      final authService = ref.read(authServiceProvider);
-      final user = await authService.login(
+      final authController = ref.read(authControllerProvider);
+
+      await authController.login(
         _emailController.text.trim(),
         _passwordController.text,
       );
+
+      // Check if user is actually logged in (optional verification)
+      final user = ref.read(currentUserProvider);
 
       // Save email if Remember Me is checked
       if (_rememberMe) {
@@ -95,7 +99,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         await prefs.remove('saved_email');
       }
 
-      AppLogger.success('Login successful! User: ${user?.name}', 'Auth');
+      AppLogger.success(
+          'Login successful! User: ${user?.name ?? "User"}', 'Auth');
 
       if (mounted) {
         AppLogger.navigation('Navigating to dashboard...');

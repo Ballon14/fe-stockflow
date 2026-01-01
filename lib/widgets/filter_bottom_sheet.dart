@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/filter_model.dart';
 import '../providers/filter_provider.dart';
+import '../providers/category_provider.dart';
+import '../providers/supplier_provider.dart';
 
 /// Bottom sheet for advanced filtering
 class FilterBottomSheet extends ConsumerStatefulWidget {
@@ -15,13 +17,20 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
   DateTimeRange? _selectedDateRange;
   StockLevelFilter? _selectedStockLevel;
   RangeValues? _stockRange;
-
+  List<String>? _selectedCategories;
+  List<String>? _selectedSuppliers;
   @override
   void initState() {
     super.initState();
     final currentFilter = ref.read(filterProvider);
     _selectedDateRange = currentFilter.dateRange;
     _selectedStockLevel = currentFilter.stockLevel;
+    _selectedCategories = currentFilter.categories != null
+        ? List.from(currentFilter.categories!)
+        : null;
+    _selectedSuppliers = currentFilter.suppliers != null
+        ? List.from(currentFilter.suppliers!)
+        : null;
 
     if (currentFilter.minStock != null || currentFilter.maxStock != null) {
       _stockRange = RangeValues(
@@ -159,7 +168,13 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
                         label: const Text('Clear date range'),
                       ),
                     ),
+                  // Category Filter
+                  _buildCategoryFilter(),
+                  const SizedBox(height: 24),
 
+                  // Supplier Filter
+                  _buildSupplierFilter(),
+                  const SizedBox(height: 24),
                   const SizedBox(height: 24),
 
                   // Stock Quantity Range
@@ -272,6 +287,8 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
     setState(() {
       _selectedDateRange = null;
       _selectedStockLevel = null;
+      _selectedCategories = null;
+      _selectedSuppliers = null;
       _stockRange = null;
     });
   }
@@ -280,11 +297,116 @@ class _FilterBottomSheetState extends ConsumerState<FilterBottomSheet> {
     final filter = ItemFilter(
       dateRange: _selectedDateRange,
       stockLevel: _selectedStockLevel,
+      categories: _selectedCategories,
+      suppliers: _selectedSuppliers,
       minStock: _stockRange?.start,
       maxStock: _stockRange?.end,
     );
 
     ref.read(filterProvider.notifier).applyFilter(filter);
     Navigator.pop(context);
+  }
+
+  Widget _buildCategoryFilter() {
+    final categoriesAsync = ref.watch(apiCategoriesProvider);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Category',
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+        ),
+        const SizedBox(height: 12),
+        categoriesAsync.when(
+          data: (categories) {
+            if (categories.isEmpty) {
+              return const Text('No categories available');
+            }
+
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: categories.map((cat) {
+                final isSelected =
+                    _selectedCategories?.contains(cat.id.toString()) ?? false;
+                return FilterChip(
+                  label: Text(cat.name),
+                  selected: isSelected,
+                  onSelected: (selected) {
+                    setState(() {
+                      _selectedCategories ??= [];
+                      if (selected) {
+                        _selectedCategories!.add(cat.id.toString());
+                      } else {
+                        _selectedCategories!.remove(cat.id.toString());
+                      }
+                    });
+                  },
+                );
+              }).toList(),
+            );
+          },
+          loading: () => const CircularProgressIndicator(),
+          error: (e, s) => const Text('Error loading categories'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSupplierFilter() {
+    final suppliersAsync = ref.watch(apiSuppliersProvider);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Supplier',
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+        ),
+        const SizedBox(height: 12),
+        suppliersAsync.when(
+          data: (suppliers) {
+            if (suppliers.isEmpty) return const Text('No suppliers available');
+
+            return DropdownButtonFormField<String>(
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                contentPadding:
+                    EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              ),
+              hint: const Text('Select Supplier'),
+              value: _selectedSuppliers?.isNotEmpty == true
+                  ? _selectedSuppliers!.first
+                  : null,
+              items: suppliers.map((sup) {
+                return DropdownMenuItem(
+                  value: sup.id.toString(),
+                  child: Text(sup.name),
+                );
+              }).toList(),
+              onChanged: (val) {
+                setState(() {
+                  if (val == null) {
+                    _selectedSuppliers = null;
+                  } else {
+                    _selectedSuppliers = [val];
+                  }
+                });
+              },
+            );
+          },
+          loading: () => const SizedBox(
+              height: 20,
+              width: 20,
+              child: CircularProgressIndicator(strokeWidth: 2)),
+          error: (e, s) => const Text('Error loading suppliers'),
+        ),
+      ],
+    );
   }
 }

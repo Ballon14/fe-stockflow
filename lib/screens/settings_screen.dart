@@ -4,6 +4,10 @@ import '../providers/auth_provider.dart';
 import '../providers/stock_provider.dart';
 import '../providers/item_provider.dart';
 import '../providers/theme_provider.dart';
+import '../config/api_config.dart';
+import 'categories_screen.dart';
+import 'suppliers_screen.dart';
+import 'warehouses_screen.dart';
 import 'login_screen.dart';
 import 'user_management_screen.dart';
 
@@ -252,6 +256,36 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
             ),
+            if (ApiConfig.useApiBackend) ...[
+              ListTile(
+                leading: const Icon(Icons.category),
+                title: const Text('Categories'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const CategoriesScreen()),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.local_shipping),
+                title: const Text('Suppliers'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const SuppliersScreen()),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.warehouse),
+                title: const Text('Warehouses'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const WarehousesScreen()),
+                ),
+              ),
+              const Divider(),
+            ],
             ListTile(
               leading: const Icon(Icons.people),
               title: const Text('User Management'),

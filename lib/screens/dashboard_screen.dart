@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:fl_chart/fl_chart.dart';
+
 import '../providers/auth_provider.dart';
-import '../providers/stock_provider.dart';
-import '../models/stock_move_model.dart';
+import '../providers/dashboard_provider.dart';
 import '../widgets/animated_counter.dart';
 import 'items_screen.dart';
 import 'scan_screen.dart';
@@ -21,7 +20,9 @@ class DashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
-    final stockMovesAsync = ref.watch(stockMovesStreamProvider);
+    final statsAsync = ref.watch(dashboardStatsProvider);
+    final recentMovesAsync = ref.watch(recentMovementsProvider);
+    // final lowStockAsync = ref.watch(lowStockProductsProvider); // Can be used for a new section
 
     return Scaffold(
       appBar: AppBar(
@@ -40,7 +41,10 @@ class DashboardScreen extends ConsumerWidget {
       ),
       body: RefreshIndicator(
         onRefresh: () async {
-          ref.invalidate(stockMovesStreamProvider);
+          // Refresh all dashboard providers
+          ref.invalidate(dashboardStatsProvider);
+          ref.invalidate(recentMovementsProvider);
+          ref.invalidate(lowStockProductsProvider);
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -49,279 +53,93 @@ class DashboardScreen extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Welcome section
-              Card(
-                elevation: 4,
-                shadowColor: Theme.of(context)
-                    .colorScheme
-                    .primary
-                    .withValues(alpha: 0.2),
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Theme.of(context)
-                            .colorScheme
-                            .primary
-                            .withValues(alpha: 0.1),
-                        Theme.of(context)
-                            .colorScheme
-                            .secondary
-                            .withValues(alpha: 0.05),
-                      ],
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  padding: const EdgeInsets.all(20),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              Theme.of(context).colorScheme.primary,
-                              Theme.of(context).colorScheme.secondary,
-                            ],
-                          ),
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .primary
-                                  .withValues(alpha: 0.3),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: const Icon(Icons.person,
-                            size: 32, color: Colors.white),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Welcome Back!',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                    color:
-                                        Theme.of(context).colorScheme.primary,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              user?.name ?? 'User',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleLarge
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              user?.email ?? '',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodyMedium
-                                  ?.copyWith(
-                                    color: Colors.grey[600],
-                                  ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              _buildWelcomeCard(context, user),
               const SizedBox(height: 24),
 
-              // Quick actions (moved up)
+              // Quick actions
               Text(
                 'Quick Actions',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 16),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  // More responsive column count for different screen sizes
-                  final crossAxisCount = constraints.maxWidth < 360
-                      ? 2
-                      : constraints.maxWidth < 600
-                          ? 3
-                          : constraints.maxWidth < 900
-                              ? 4
-                              : 5;
-
-                  // Better aspect ratio for web (wider cards look better)
-                  final aspectRatio = constraints.maxWidth < 360
-                      ? 1.1
-                      : constraints.maxWidth < 600
-                          ? 1.2
-                          : 1.4;
-
-                  return GridView.count(
-                    crossAxisCount: crossAxisCount,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    childAspectRatio: aspectRatio,
-                    children: [
-                      _ActionCard(
-                        icon: Icons.qr_code_scanner,
-                        title: 'Scan',
-                        color: Colors.blue,
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (_) => const ScanScreen()),
-                          );
-                        },
-                      ),
-                      _ActionCard(
-                        icon: Icons.add_box,
-                        title: 'Inbound',
-                        color: Colors.green,
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (_) => const InboundScreen()),
-                          );
-                        },
-                      ),
-                      _ActionCard(
-                        icon: Icons.remove_circle,
-                        title: 'Outbound',
-                        color: Colors.orange,
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (_) => const OutboundScreen()),
-                          );
-                        },
-                      ),
-                      _ActionCard(
-                        icon: Icons.inventory_2,
-                        title: 'Stock Opname',
-                        color: Colors.purple,
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (_) => const StockOpnameScreen()),
-                          );
-                        },
-                      ),
-                      _ActionCard(
-                        icon: Icons.description,
-                        title: 'Laporan Barang',
-                        color: Colors.teal,
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (_) => const ItemReportScreen()),
-                          );
-                        },
-                      ),
-                      // User Management (Admin Only)
-                      if (user?.role == 'admin')
-                        _ActionCard(
-                          icon: Icons.people,
-                          title: 'User Management',
-                          color: Colors.red,
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) => const UserManagementScreen()),
-                            );
-                          },
-                        ),
-                    ],
-                  );
-                },
-              ),
+              _buildQuickActions(context, user),
               const SizedBox(height: 24),
 
-              // Stock Movement Statistics (moved down)
-              stockMovesAsync.when(
-                data: (moves) {
-                  final stats = _calculateStats(moves);
+              // Statistics Section
+              Text(
+                'Statistik',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 16),
 
+              statsAsync.when(
+                data: (stats) {
+                  if (stats == null) return const SizedBox.shrink();
+                  // Use API stats
                   return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Perpindahan Barang',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Stats Cards
                       Row(
                         children: [
                           Expanded(
                             child: _StatsCard(
-                              title: 'Total Inbound',
-                              value: stats['inboundQty']!.toStringAsFixed(0),
-                              icon: Icons.arrow_downward,
-                              color: Colors.green,
+                              title: 'Total Produk',
+                              value: stats.totalProducts.toString(),
+                              icon: Icons.inventory_2,
+                              color: Colors.blue,
                             ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: _StatsCard(
-                              title: 'Total Outbound',
-                              value: stats['outboundQty']!.toStringAsFixed(0),
-                              icon: Icons.arrow_upward,
-                              color: Colors.orange,
+                              title: 'Total Stock Value',
+                              value: _formatCurrency(stats.totalStockValue),
+                              icon: Icons.monetization_on,
+                              color: Colors.green,
+                              isCurrency: true,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 16),
-
-                      // Bar Chart
-                      if (moves.isNotEmpty)
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            final chartHeight = constraints.maxWidth < 360
-                                ? 180.0
-                                : constraints.maxWidth < 600
-                                    ? 200.0
-                                    : constraints.maxWidth < 840
-                                        ? 250.0
-                                        : 300.0;
-
-                            return _StockMovementChart(
-                              inboundQty: stats['inboundQty']!,
-                              outboundQty: stats['outboundQty']!,
-                              height: chartHeight,
-                            );
-                          },
-                        ),
-
-                      const SizedBox(height: 24),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _StatsCard(
+                              title: 'Low Stock',
+                              value: stats.lowStockCount.toString(),
+                              icon: Icons.warning_amber,
+                              color: Colors.orange,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _StatsCard(
+                              title: 'Out of Stock',
+                              value: stats.outOfStockCount.toString(),
+                              icon: Icons.highlight_off,
+                              color: Colors.red,
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   );
                 },
-                loading: () => const SizedBox.shrink(),
-                error: (_, __) => const SizedBox.shrink(),
+                loading: () => const Center(
+                    child: Padding(
+                  padding: EdgeInsets.all(20.0),
+                  child: CircularProgressIndicator(),
+                )),
+                error: (err, stack) => Card(
+                  color: Colors.red.shade50,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Text('Gagal memuat statistik: $err'),
+                  ),
+                ),
               ),
+
+              const SizedBox(height: 24),
 
               // Recent transactions
               Row(
@@ -344,7 +162,8 @@ class DashboardScreen extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              stockMovesAsync.when(
+
+              recentMovesAsync.when(
                 data: (moves) {
                   if (moves.isEmpty) {
                     return const Card(
@@ -355,50 +174,79 @@ class DashboardScreen extends ConsumerWidget {
                     );
                   }
                   return Card(
-                    child: ListView.builder(
+                    child: ListView.separated(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       itemCount: moves.length > 5 ? 5 : moves.length,
+                      separatorBuilder: (context, index) =>
+                          const Divider(height: 1),
                       itemBuilder: (context, index) {
                         final move = moves[index];
+                        final isOutbound = move.type == 'OUT';
+
                         return ListTile(
-                          leading: Icon(
-                            move.type == StockMoveType.inbound
-                                ? Icons.arrow_downward
-                                : Icons.arrow_upward,
-                            color: move.type == StockMoveType.inbound
-                                ? Colors.green
-                                : Colors.orange,
-                          ),
-                          title: Text('Item: ${move.itemId}'),
-                          subtitle: Text(
-                            'Qty: ${move.qty} • ${_formatDate(move.timestamp)}',
-                          ),
-                          trailing: Text(
-                            move.type == StockMoveType.inbound ? 'IN' : 'OUT',
-                            style: TextStyle(
-                              color: move.type == StockMoveType.inbound
-                                  ? Colors.green
-                                  : Colors.orange,
-                              fontWeight: FontWeight.bold,
+                          leading: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: isOutbound
+                                  ? Colors.orange.withOpacity(0.1)
+                                  : Colors.green.withOpacity(0.1),
+                              shape: BoxShape.circle,
                             ),
+                            child: Icon(
+                              isOutbound
+                                  ? Icons.arrow_upward
+                                  : Icons.arrow_downward,
+                              color: isOutbound ? Colors.orange : Colors.green,
+                              size: 20,
+                            ),
+                          ),
+                          title: Text(move.productName,
+                              maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text(
+                            '${move.warehouseName} • ${_formatDateString(move.createdAt)}',
+                            style: TextStyle(
+                                fontSize: 12, color: Colors.grey[600]),
+                          ),
+                          trailing: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                '${isOutbound ? '-' : '+'}${move.quantity} ${move.unit}',
+                                style: TextStyle(
+                                  color:
+                                      isOutbound ? Colors.orange : Colors.green,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Text(
+                                move.displayType,
+                                style: const TextStyle(
+                                    fontSize: 10, color: Colors.grey),
+                              ),
+                            ],
                           ),
                         );
                       },
                     ),
                   );
                 },
-                loading: () => const Center(child: CircularProgressIndicator()),
+                loading: () => const Padding(
+                  padding: EdgeInsets.all(20.0),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
                 error: (error, stack) => Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
-                    child: Text('Error: $error'),
+                    child: Text('Error loading transactions: $error'),
                   ),
                 ),
               ),
+
               const SizedBox(height: 16),
 
-              // Items section
+              // Items section link
               ListTile(
                 leading: const Icon(Icons.inventory),
                 title: const Text('View All Items'),
@@ -410,6 +258,7 @@ class DashboardScreen extends ConsumerWidget {
                   );
                 },
               ),
+              const SizedBox(height: 32),
             ],
           ),
         ),
@@ -417,26 +266,197 @@ class DashboardScreen extends ConsumerWidget {
     );
   }
 
-  static Map<String, double> _calculateStats(List<StockMoveModel> moves) {
-    double inboundQty = 0;
-    double outboundQty = 0;
-
-    for (var move in moves) {
-      if (move.type == StockMoveType.inbound) {
-        inboundQty += move.qty;
-      } else {
-        outboundQty += move.qty;
-      }
-    }
-
-    return {
-      'inboundQty': inboundQty,
-      'outboundQty': outboundQty,
-    };
+  Widget _buildWelcomeCard(BuildContext context, dynamic user) {
+    return Card(
+      elevation: 4,
+      shadowColor: Theme.of(context).colorScheme.primary.withOpacity(0.2),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Theme.of(context).colorScheme.primary.withOpacity(0.1),
+              Theme.of(context).colorScheme.secondary.withOpacity(0.05),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        padding: const EdgeInsets.all(20),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Theme.of(context).colorScheme.primary,
+                    Theme.of(context).colorScheme.secondary,
+                  ],
+                ),
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color:
+                        Theme.of(context).colorScheme.primary.withOpacity(0.3),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: const Icon(Icons.person, size: 32, color: Colors.white),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Welcome Back!',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.primary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    user?.name ?? 'User',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    user?.email ?? '',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Colors.grey[600],
+                        ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
-  String _formatDate(DateTime date) {
-    return '${date.day}/${date.month}/${date.year} ${date.hour}:${date.minute.toString().padLeft(2, '0')}';
+  Widget _buildQuickActions(BuildContext context, dynamic user) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final crossAxisCount = constraints.maxWidth < 360
+            ? 2
+            : constraints.maxWidth < 600
+                ? 3
+                : constraints.maxWidth < 900
+                    ? 4
+                    : 5;
+
+        final aspectRatio = constraints.maxWidth < 360
+            ? 1.1
+            : constraints.maxWidth < 600
+                ? 1.2
+                : 1.4;
+
+        return GridView.count(
+          crossAxisCount: crossAxisCount,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+          childAspectRatio: aspectRatio,
+          children: [
+            _ActionCard(
+              icon: Icons.qr_code_scanner,
+              title: 'Scan',
+              color: Colors.blue,
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ScanScreen()),
+                );
+              },
+            ),
+            _ActionCard(
+              icon: Icons.add_box,
+              title: 'Inbound',
+              color: Colors.green,
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const InboundScreen()),
+                );
+              },
+            ),
+            _ActionCard(
+              icon: Icons.remove_circle,
+              title: 'Outbound',
+              color: Colors.orange,
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const OutboundScreen()),
+                );
+              },
+            ),
+            _ActionCard(
+              icon: Icons.inventory_2,
+              title: 'Stock Opname',
+              color: Colors.purple,
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const StockOpnameScreen()),
+                );
+              },
+            ),
+            _ActionCard(
+              icon: Icons.description,
+              title: 'Laporan',
+              color: Colors.teal,
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ItemReportScreen()),
+                );
+              },
+            ),
+            if (user?.role == 'admin')
+              _ActionCard(
+                icon: Icons.people,
+                title: 'User Management',
+                color: Colors.red,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const UserManagementScreen()),
+                  );
+                },
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  String _formatDateString(String dateStr) {
+    try {
+      final date = DateTime.parse(dateStr);
+      return '${date.day}/${date.month}/${date.year} ${date.hour}:${date.minute.toString().padLeft(2, '0')}';
+    } catch (_) {
+      return dateStr;
+    }
+  }
+
+  String _formatCurrency(double value) {
+    if (value >= 1000000000) {
+      return 'Rp ${(value / 1000000000).toStringAsFixed(1)} M';
+    } else if (value >= 1000000) {
+      return 'Rp ${(value / 1000000).toStringAsFixed(1)} jt';
+    } else {
+      return 'Rp ${value.toStringAsFixed(0)}';
+    }
   }
 }
 
@@ -445,12 +465,14 @@ class _StatsCard extends StatelessWidget {
   final String value;
   final IconData icon;
   final Color color;
+  final bool isCurrency;
 
   const _StatsCard({
     required this.title,
     required this.value,
     required this.icon,
     required this.color,
+    this.isCurrency = false,
   });
 
   @override
@@ -499,142 +521,30 @@ class _StatsCard extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             AnimatedCounter(
-              value: double.parse(value),
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
-                color: color,
-                letterSpacing: -0.5,
-              ),
+              value: isCurrency ? 0 : double.tryParse(value) ?? 0,
+              // TODO: Fix AnimatedCounter to support string/currency, for now showing 0 or parsed if currency
+              // Actually value passed is string with "Rp ..". AnimatedCounter expects double.
+              // If isCurrency, we display Text instead of AnimatedCounter to show formatted string.
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _StockMovementChart extends StatelessWidget {
-  final double inboundQty;
-  final double outboundQty;
-  final double height;
-
-  const _StockMovementChart({
-    required this.inboundQty,
-    required this.outboundQty,
-    required this.height,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final maxY = (inboundQty > outboundQty ? inboundQty : outboundQty) * 1.2;
-
-    return Card(
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Perbandingan Perpindahan',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              height: height,
-              child: BarChart(
-                BarChartData(
-                  alignment: BarChartAlignment.spaceAround,
-                  maxY: maxY > 0 ? maxY : 10,
-                  barTouchData: BarTouchData(enabled: false),
-                  titlesData: FlTitlesData(
-                    show: true,
-                    bottomTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        getTitlesWidget: (value, meta) {
-                          switch (value.toInt()) {
-                            case 0:
-                              return const Padding(
-                                padding: EdgeInsets.only(top: 8),
-                                child: Text('Inbound',
-                                    style: TextStyle(fontSize: 12)),
-                              );
-                            case 1:
-                              return const Padding(
-                                padding: EdgeInsets.only(top: 8),
-                                child: Text('Outbound',
-                                    style: TextStyle(fontSize: 12)),
-                              );
-                            default:
-                              return const Text('');
-                          }
-                        },
-                      ),
-                    ),
-                    leftTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        reservedSize: 40,
-                        getTitlesWidget: (value, meta) {
-                          return Text(
-                            value.toInt().toString(),
-                            style: const TextStyle(fontSize: 10),
-                          );
-                        },
-                      ),
-                    ),
-                    topTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false)),
-                    rightTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false)),
-                  ),
-                  gridData: FlGridData(
-                    show: true,
-                    drawVerticalLine: false,
-                    horizontalInterval: maxY > 0 ? maxY / 5 : 2,
-                  ),
-                  borderData: FlBorderData(show: false),
-                  barGroups: [
-                    BarChartGroupData(
-                      x: 0,
-                      barRods: [
-                        BarChartRodData(
-                          toY: inboundQty,
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFF10B981), Color(0xFF059669)],
-                            begin: Alignment.bottomCenter,
-                            end: Alignment.topCenter,
-                          ),
-                          width: 40,
-                          borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(6)),
-                        ),
-                      ],
-                    ),
-                    BarChartGroupData(
-                      x: 1,
-                      barRods: [
-                        BarChartRodData(
-                          toY: outboundQty,
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
-                            begin: Alignment.bottomCenter,
-                            end: Alignment.topCenter,
-                          ),
-                          width: 40,
-                          borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(6)),
-                        ),
-                      ],
-                    ),
-                  ],
+            if (isCurrency)
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 20, // Smaller for long currency
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                ),
+              )
+            else
+              AnimatedCounter(
+                value: double.tryParse(value) ?? 0,
+                style: TextStyle(
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                  letterSpacing: -0.5,
                 ),
               ),
-            ),
           ],
         ),
       ),

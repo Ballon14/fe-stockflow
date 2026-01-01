@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-enum StockMoveType { inbound, outbound }
+enum StockMoveType { inbound, outbound, transfer, adjustment }
 
 class StockMoveModel {
   final String id;
@@ -10,6 +10,7 @@ class StockMoveModel {
   final StockMoveType type;
   final DateTime timestamp;
   final String? locationId;
+  final String? notes;
 
   StockMoveModel({
     required this.id,
@@ -19,6 +20,7 @@ class StockMoveModel {
     required this.type,
     required this.timestamp,
     this.locationId,
+    this.notes,
   });
 
   factory StockMoveModel.fromFirestore(Map<String, dynamic> data, String id) {
@@ -27,11 +29,10 @@ class StockMoveModel {
       itemId: data['itemId'] ?? '',
       userId: data['userId'] ?? '',
       qty: (data['qty'] ?? 0).toDouble(),
-      type: data['type'] == 'inbound'
-          ? StockMoveType.inbound
-          : StockMoveType.outbound,
+      type: _parseType(data['type']),
       timestamp: (data['timestamp'] as Timestamp?)?.toDate() ?? DateTime.now(),
       locationId: data['locationId'],
+      notes: data['notes'],
     );
   }
 
@@ -40,10 +41,26 @@ class StockMoveModel {
       'itemId': itemId,
       'userId': userId,
       'qty': qty,
-      'type': type == StockMoveType.inbound ? 'inbound' : 'outbound',
+      'type': type
+          .name, // Use enum name for cleaner storage (inbound, outbound, etc.)
       'timestamp': Timestamp.fromDate(timestamp),
       'locationId': locationId,
+      'notes': notes,
     };
   }
-}
 
+  static StockMoveType _parseType(String? type) {
+    switch (type) {
+      case 'inbound':
+        return StockMoveType.inbound;
+      case 'outbound':
+        return StockMoveType.outbound;
+      case 'transfer':
+        return StockMoveType.transfer;
+      case 'adjustment':
+        return StockMoveType.adjustment;
+      default:
+        return StockMoveType.inbound;
+    }
+  }
+}
